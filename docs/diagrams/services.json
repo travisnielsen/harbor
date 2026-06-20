@@ -1,0 +1,107 @@
+[
+  {
+    "id": "github_actions",
+    "name": "GitHub Actions (OIDC)",
+    "type": "devops",
+    "details": [
+      "Federated principal from repo workflow",
+      "Pushes runner/app images to ACR when principal object ID is provided"
+    ]
+  },
+  {
+    "id": "gh_runner_job",
+    "name": "Container Apps Job: GitHub Runner (VNet-injected runtime)",
+    "type": "container_app",
+    "subnet": "container-apps",
+    "details": [
+      "Azure resource: Microsoft.App/jobs",
+      "Uses user-assigned identity: gh_runner",
+      "Event-driven scaler for GitHub runner queue",
+      "Runs inside ACA environment injected into the container-apps delegated subnet"
+    ]
+  },
+  {
+    "id": "api_container_app",
+    "name": "Container App: API (VNet-injected runtime)",
+    "type": "container_app",
+    "subnet": "container-apps",
+    "details": [
+      "Ingress enabled (HTTP, port 8000, external)",
+      "Uses user-assigned identity: api_identity",
+      "Runs inside ACA environment injected into the container-apps delegated subnet"
+    ]
+  },
+  {
+    "id": "container_apps_env",
+    "name": "Container Apps Environment (VNet injected)",
+    "type": "container_apps",
+    "details": [
+      "Workload profile: Dedicated D4",
+      "Infrastructure subnet: container-apps (delegated to Microsoft.App/environments)",
+      "Environment-level public network access is currently enabled"
+    ]
+  },
+  {
+    "id": "acr",
+    "name": "Azure Container Registry",
+    "type": "container_registry",
+    "sku": "Premium",
+    "private": true,
+    "details": [
+      "Admin disabled",
+      "Private endpoint configured",
+      "Public access depends on acr_build_mode"
+    ]
+  },
+  {
+    "id": "key_vault",
+    "name": "Azure Key Vault",
+    "type": "keyvault",
+    "private": true,
+    "details": [
+      "Public network access disabled",
+      "Secret: github-app-private-key",
+      "Private endpoint configured"
+    ]
+  },
+  {
+    "id": "law",
+    "name": "Log Analytics Workspace",
+    "type": "log_analytics",
+    "sku": "PerGB2018",
+    "details": [
+      "Central diagnostics target"
+    ]
+  },
+  {
+    "id": "acr_pe",
+    "name": "Private Endpoint: ACR",
+    "type": "pe",
+    "subnet": "private-endpoints",
+    "details": [
+      "Subnet: private-endpoints",
+      "DNS zone: privatelink.azurecr.io"
+    ]
+  },
+  {
+    "id": "kv_pe",
+    "name": "Private Endpoint: Key Vault",
+    "type": "pe",
+    "subnet": "private-endpoints",
+    "details": [
+      "Subnet: private-endpoints",
+      "DNS zone: privatelink.vaultcore.azure.net"
+    ]
+  },
+  {
+    "id": "acr_agent_pool",
+    "name": "ACR Agent Pool (Optional, separate VNet injection)",
+    "type": "container_registry",
+    "subnet": "acr-agent-pool",
+    "details": [
+      "Created only when acr_build_mode=private",
+      "Uses delegated subnet: acr-agent-pool",
+      "Separate from ACA subnet; used by private ACR Tasks workers"
+    ]
+  }
+]

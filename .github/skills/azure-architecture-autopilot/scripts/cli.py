@@ -23,6 +23,8 @@ def main():
     parser.add_argument("-o", "--output", default="azure-architecture.html", help="Output file path")
     parser.add_argument("-f", "--format", choices=["html", "png", "both"], default="html",
                         help="Output format: html (default), png, or both (html+png)")
+    parser.add_argument("--layout", choices=["category", "network-topology"], default="category",
+                        help="Layout mode: category (default) or network-topology (emphasize VNet injection)")
     parser.add_argument("--vnet-info", default="", help="VNet CIDR info")
     parser.add_argument("--hierarchy", default="", help="Subscription/RG hierarchy JSON")
 
@@ -46,6 +48,7 @@ def main():
         title=args.title,
         vnet_info=args.vnet_info,
         hierarchy=hierarchy,
+        layout=args.layout,
     )
 
     # Determine output paths

@@ -94,6 +94,11 @@ SERVICE_ICONS = {
         "color": "#5C2D91", "bg": "#F3EEF9", "category": "Network",
         "azure_icon_key": "private_endpoints"
     },
+    "nic": {
+      "icon_svg": '<rect x="8" y="10" width="32" height="28" rx="4" fill="none" stroke="#0078D4" stroke-width="2"/><circle cx="16" cy="18" r="2.5" fill="#0078D4"/><circle cx="32" cy="18" r="2.5" fill="#0078D4"/><circle cx="24" cy="30" r="2.5" fill="#0078D4"/><line x1="16" y1="18" x2="32" y2="18" stroke="#0078D4" stroke-width="1.4"/><line x1="16" y1="18" x2="24" y2="30" stroke="#0078D4" stroke-width="1.4"/><line x1="32" y1="18" x2="24" y2="30" stroke="#0078D4" stroke-width="1.4"/>',
+      "color": "#0078D4", "bg": "#E8F4FD", "category": "Network",
+      "azure_icon_key": "network_interfaces"
+    },
     "nsg": {
         "icon_svg": '<rect x="8" y="8" width="32" height="32" rx="4" fill="#5C2D91"/><path d="M18 20 L24 14 L30 20 M18 28 L24 34 L30 28" stroke="white" stroke-width="2" fill="none"/>',
         "color": "#5C2D91", "bg": "#F3EEF9", "category": "Network",
@@ -101,7 +106,7 @@ SERVICE_ICONS = {
     },
     "acr": {
         "icon_svg": '<rect x="8" y="10" width="32" height="28" rx="4" fill="#0078D4"/><rect x="14" y="16" width="20" height="16" rx="2" fill="white" opacity="0.3"/><text x="24" y="30" text-anchor="middle" font-size="12" fill="white" font-weight="600">ACR</text>',
-        "color": "#0078D4", "bg": "#E8F4FD", "category": "Compute"
+      "color": "#0078D4", "bg": "#E8F4FD", "category": "DevOps"
     },
     "aks": {
         "icon_svg": '<circle cx="24" cy="24" r="18" fill="#326CE5"/><text x="24" y="30" text-anchor="middle" font-size="16" fill="white" font-weight="700">K</text>',
@@ -173,16 +178,16 @@ SERVICE_ICONS = {
     "devops": {
         "icon_svg": '<rect x="6" y="6" width="36" height="36" rx="4" fill="#0078D4"/><text x="24" y="22" text-anchor="middle" font-size="8" fill="white" font-weight="700">Dev</text><text x="24" y="33" text-anchor="middle" font-size="8" fill="white">Ops</text>',
         "color": "#0078D4", "bg": "#E8F4FD", "category": "DevOps",
-        "azure_icon_key": "azure_devops"
+      "azure_icon_key": "entra_managed_identities"
     },
     "acr": {
         "icon_svg": '<rect x="8" y="10" width="32" height="28" rx="4" fill="#0078D4"/><text x="24" y="28" text-anchor="middle" font-size="10" fill="white" font-weight="700">ACR</text>',
-        "color": "#0078D4", "bg": "#E8F4FD", "category": "Compute",
+      "color": "#0078D4", "bg": "#E8F4FD", "category": "DevOps",
         "azure_icon_key": "container_registries"
     },
     "container_registry": {
         "icon_svg": '<rect x="8" y="10" width="32" height="28" rx="4" fill="#0078D4"/><text x="24" y="28" text-anchor="middle" font-size="10" fill="white" font-weight="700">ACR</text>',
-        "color": "#0078D4", "bg": "#E8F4FD", "category": "Compute",
+      "color": "#0078D4", "bg": "#E8F4FD", "category": "DevOps",
         "azure_icon_key": "container_registries"
     },
     "app_gateway": {
@@ -411,6 +416,7 @@ _TYPE_ALIASES = {
     # Azure ARM resource names → canonical diagram type
     # Network
     "private_endpoints": "pe", "private_endpoint": "pe",
+  "network_interfaces": "nic", "network_interface": "nic",
     "virtual_networks": "vnet", "virtual_network": "vnet",
     "network_security_groups": "nsg", "network_security_group": "nsg",
     "bastion_hosts": "bastion", "bastion_host": "bastion",
@@ -483,7 +489,7 @@ def get_service_info(svc_type: str) -> dict:
     return info
 
 
-def generate_html(services: list, connections: list, title: str, vnet_info: str = "", hierarchy: list = None) -> str:
+def generate_html(services: list, connections: list, title: str, vnet_info: str = "", hierarchy: list = None, layout: str = "category") -> str:
     def _norm(t):
         t = t.lower().replace("-", "_").replace(" ", "_")
         return _TYPE_ALIASES.get(t, t)
@@ -497,6 +503,7 @@ def generate_html(services: list, connections: list, title: str, vnet_info: str 
         "details": svc.get("details", []),
         "subscription": svc.get("subscription", ""),
         "resourceGroup": svc.get("resourceGroup", ""),
+        "subnet": svc.get("subnet", ""),
         "icon_svg": get_service_info(svc.get("type", "default"))["icon_svg"],
         "icon_data_uri": get_service_info(svc.get("type", "default")).get("icon_data_uri", ""),
         "color": get_service_info(svc.get("type", "default"))["color"],
@@ -519,6 +526,17 @@ def generate_html(services: list, connections: list, title: str, vnet_info: str 
     svc_count = len(services) - pe_count
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M")
     vnet_info_js = json.dumps(vnet_info, ensure_ascii=False)
+    layout_js = json.dumps(layout, ensure_ascii=False)
+    nic_info = get_service_info("nic")
+    nic_template_js = json.dumps({
+      "type": "nic",
+      "icon_svg": nic_info["icon_svg"],
+      "icon_data_uri": nic_info.get("icon_data_uri", ""),
+      "color": nic_info["color"],
+      "bg": nic_info["bg"],
+      "category": nic_info["category"],
+    }, ensure_ascii=False)
+    vnet_icon_uri_js = json.dumps(get_service_info("vnet").get("icon_data_uri", ""), ensure_ascii=False)
 
     html = f"""<!DOCTYPE html>
 <html lang="ko">
@@ -621,7 +639,8 @@ def generate_html(services: list, connections: list, title: str, vnet_info: str 
   }}
 
   .legend {{
-    padding: 10px 14px; border-top: 1px solid #edebe9; margin-top: auto;
+    padding: 10px 14px; border-bottom: 1px solid #edebe9;
+    background: #faf9f8;
   }}
   .legend-title {{ font-size: 10px; font-weight: 600; color: #a19f9d; margin-bottom: 5px; }}
   .legend-item {{ display: flex; align-items: center; gap: 6px; font-size: 10px; color: #605e5c; margin-bottom: 2px; }}
@@ -669,6 +688,99 @@ def generate_html(services: list, connections: list, title: str, vnet_info: str 
   }}
   .tooltip strong {{ color: #201f1e; }}
   .tooltip-detail {{ color: #605e5c; margin-top: 1px; font-size: 10px; }}
+
+  /* ── Dark mode ── */
+  body[data-theme="dark"] {{ background: #181818; color: #f3f2f1; }}
+  body[data-theme="dark"] .header {{
+    background: #201f1e; border-bottom-color: #323130;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+  }}
+  body[data-theme="dark"] .header h1 {{ color: #f3f2f1; }}
+  body[data-theme="dark"] .header .meta {{ color: #c8c6c4; }}
+  body[data-theme="dark"] .stat {{ color: #d2d0ce; }}
+  body[data-theme="dark"] .stat b {{ color: #ffffff; }}
+
+  body[data-theme="dark"] .canvas-area {{
+    background: #111111;
+    background-image:
+      linear-gradient(#2a2a2a 1px, transparent 1px),
+      linear-gradient(90deg, #2a2a2a 1px, transparent 1px);
+  }}
+  body[data-theme="dark"] .toolbar {{
+    background: #252423; border-color: #3b3a39;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }}
+  body[data-theme="dark"] .tool-btn {{ color: #e1dfdd; }}
+  body[data-theme="dark"] .tool-btn:hover {{ background: #323130; color: #ffffff; }}
+  body[data-theme="dark"] .tool-sep {{ background: #3b3a39; }}
+  body[data-theme="dark"] .zoom-indicator,
+  body[data-theme="dark"] .status-bar,
+  body[data-theme="dark"] .tooltip {{
+    background: #252423; border-color: #3b3a39; color: #f3f2f1;
+  }}
+  body[data-theme="dark"] .tooltip strong {{ color: #ffffff; }}
+  body[data-theme="dark"] .tooltip-detail {{ color: #d2d0ce; }}
+
+  body[data-theme="dark"] .sidebar {{
+    background: #201f1e; border-left-color: #3b3a39;
+  }}
+  body[data-theme="dark"] .sidebar-header,
+  body[data-theme="dark"] .legend {{
+    background: #201f1e; border-color: #3b3a39;
+  }}
+  body[data-theme="dark"] .legend-title,
+  body[data-theme="dark"] .cat-label,
+  body[data-theme="dark"] .service-sku,
+  body[data-theme="dark"] .service-detail::before {{ color: #a19f9d; }}
+  body[data-theme="dark"] .legend-item,
+  body[data-theme="dark"] .sidebar-header,
+  body[data-theme="dark"] .service-detail {{ color: #d2d0ce; }}
+
+  body[data-theme="dark"] .service-card {{
+    background: #252423; border-color: #3b3a39;
+  }}
+  body[data-theme="dark"] .service-card:hover {{
+    border-color: #605e5c; box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+  }}
+  body[data-theme="dark"] .service-name {{ color: #f3f2f1; }}
+
+  /* SVG containers in dark mode */
+  body[data-theme="dark"] #vnet-rect {{
+    fill: #1d1526 !important;
+    stroke: #8a63c7 !important;
+    opacity: 0.95;
+  }}
+  body[data-theme="dark"] .vnet-boundary-label text {{ fill: #e4d5ff !important; }}
+  body[data-theme="dark"] .group-box {{
+    fill: #1f1f1f !important;
+    stroke: #4d4d4d !important;
+  }}
+  body[data-theme="dark"] .group-box.pe-group {{
+    fill: #2a2138 !important;
+    stroke: #7f6f9e !important;
+  }}
+  body[data-theme="dark"] .node .node-bg {{
+    fill: #262626 !important;
+    stroke: #5a5a5a !important;
+  }}
+  body[data-theme="dark"] .node .node-name {{ fill: #f3f2f1 !important; }}
+  body[data-theme="dark"] .node .node-sku {{ fill: #d2d0ce !important; }}
+
+  /* Connection lines in dark mode */
+  body[data-theme="dark"] .edge-path {{ opacity: 0.92 !important; }}
+  body[data-theme="dark"] .edge-path[data-edge-type="api"] {{ stroke: #4bb4ff !important; }}
+  body[data-theme="dark"] .edge-path[data-edge-type="data"] {{ stroke: #34d399 !important; }}
+  body[data-theme="dark"] .edge-path[data-edge-type="security"] {{ stroke: #ffd166 !important; }}
+  body[data-theme="dark"] .edge-path[data-edge-type="network"] {{ stroke: #c39cff !important; }}
+  body[data-theme="dark"] .edge-path[data-edge-type="private"] {{ stroke: #c39cff !important; }}
+  body[data-theme="dark"] .edge-path[data-edge-type="default"] {{ stroke: #bfbfbf !important; }}
+
+  body[data-theme="dark"] .edge-label-bg {{
+    fill: #252423 !important;
+    stroke: #605e5c !important;
+    opacity: 0.96;
+  }}
+  body[data-theme="dark"] .edge-label text {{ fill: #f3f2f1 !important; }}
 </style>
 </head>
 <body>
@@ -699,6 +811,8 @@ def generate_html(services: list, connections: list, title: str, vnet_info: str 
       <button class="tool-btn" onclick="textBigger()" title="Bigger text" style="font-size:13px;">A+</button>
       <button class="tool-btn" onclick="textSmaller()" title="Smaller text" style="font-size:10px;">A&minus;</button>
       <div class="tool-sep"></div>
+      <button class="tool-btn" id="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode">Dark</button>
+      <div class="tool-sep"></div>
       <button class="tool-btn" onclick="downloadPNG()" title="Download PNG">&#128247; PNG</button>
     </div>
     <div class="zoom-indicator" id="zoom-level">100%</div>
@@ -727,15 +841,16 @@ def generate_html(services: list, connections: list, title: str, vnet_info: str 
   </div>
 
   <div class="sidebar">
-    <div class="sidebar-header">Resources</div>
-    <div id="service-list"></div>
     <div class="legend">
       <div class="legend-title">Connection Types</div>
       <div class="legend-item"><div class="legend-line" style="background:#0078D4;"></div> API</div>
       <div class="legend-item"><div class="legend-line" style="background:#0F9D58;"></div> Data</div>
       <div class="legend-item"><div class="legend-line-dash" style="border-color:#E8A000;"></div> Security</div>
-      <div class="legend-item"><div class="legend-line-dash" style="border-color:#5C2D91;"></div> Private Endpoint</div>
+      <div class="legend-item"><div class="legend-line-dash" style="border-color:#5C2D91;"></div> VNET injection</div>
+      <div class="legend-item"><div class="legend-line-dash" style="border-color:#5C2D91;"></div> Private Link</div>
     </div>
+    <div class="sidebar-header">Resources</div>
+    <div id="service-list"></div>
   </div>
 </div>
 
@@ -744,11 +859,51 @@ const NODES = {nodes_js};
 const EDGES = {edges_js};
 const VNET_INFO = {vnet_info_js};
 const HIERARCHY = {hierarchy_js};
+const LAYOUT = {layout_js};
+const NIC_TEMPLATE = {nic_template_js};
+const VNET_ICON_URI = {vnet_icon_uri_js};
+
+const THEME_STORAGE_KEY = 'diagram-theme';
+let _theme = 'light';
+
+function applyTheme(theme) {{
+  _theme = (theme === 'dark') ? 'dark' : 'light';
+  document.body.setAttribute('data-theme', _theme);
+  const btn = document.getElementById('theme-toggle');
+  if (btn) {{
+    const isDark = _theme === 'dark';
+    btn.textContent = isDark ? 'Light' : 'Dark';
+    btn.title = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  }}
+}}
+
+function toggleTheme() {{
+  const next = _theme === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  try {{ localStorage.setItem(THEME_STORAGE_KEY, next); }} catch (e) {{}}
+}}
+
+function initTheme() {{
+  let saved = null;
+  try {{ saved = localStorage.getItem(THEME_STORAGE_KEY); }} catch (e) {{}}
+  if (saved === 'dark' || saved === 'light') {{
+    applyTheme(saved);
+    return;
+  }}
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  applyTheme(prefersDark ? 'dark' : 'light');
+}}
+
+initTheme();
 
 // ── Node sizing ──
 const SVC_W = 180, SVC_H = 120;  // service node (icon above, name below) — 20% larger
 const PE_W = 120, PE_H = 84;     // pe node (smaller) — 20% larger
 const GAP = 40;
+
+function isEndpointType(type) {{
+  return type === 'pe' || type === 'nic';
+}}
 
 // ── Layout: Category Group Box style ──
 // Each category gets a labeled box, services arranged in a grid inside.
@@ -843,6 +998,192 @@ if (useRgLayout) {{
       color: '#666'
     }});
   }}
+
+}} else if (LAYOUT === 'network-topology') {{
+  // ── Network-Topology Layout ──
+  // Subnets contain only endpoint artifacts (NIC / Private Endpoint).
+  const subnetGroups = {{}};
+  const externalNodes = [];
+  const nicNodes = [];
+  const nicEdges = [];
+
+  mainNodes.forEach(n => {{
+    const subnet = n.subnet || '';
+    if (!subnet) {{
+      externalNodes.push(n);
+      return;
+    }}
+    if (!subnetGroups[subnet]) subnetGroups[subnet] = [];
+
+    if (n.type === 'pe') {{
+      subnetGroups[subnet].push(n);
+      return;
+    }}
+
+    externalNodes.push(n);
+    const nicId = `__nic__${{n.id}}`;
+    const nicNode = {{
+      ...NIC_TEMPLATE,
+      id: nicId,
+      name: `NIC: ${{n.name}}`,
+      subnet,
+      details: [`Attached workload: ${{n.name}}`, 'Endpoint for VNET injection'],
+      synthetic: true,
+    }};
+    nicNodes.push(nicNode);
+    subnetGroups[subnet].push(nicNode);
+    nicEdges.push({{
+      from: n.id,
+      to: nicId,
+      label: 'VNET injection',
+      type: 'network',
+      color: '#5C2D91',
+      dash: '5,5',
+    }});
+  }});
+
+  peNodes.forEach(pe => {{
+    const subnet = pe.subnet || 'private-endpoints';
+    if (!subnetGroups[subnet]) subnetGroups[subnet] = [];
+    subnetGroups[subnet].push(pe);
+  }});
+
+  if (nicNodes.length > 0) NODES.push(...nicNodes);
+  if (nicEdges.length > 0) EDGES.push(...nicEdges);
+
+  // In topology mode, represent workload VNet injection through synthetic NIC edges only.
+  // This avoids duplicate paths such as workload -> container_apps_env plus workload -> synthetic NIC.
+  for (let i = EDGES.length - 1; i >= 0; i--) {{
+    const e = EDGES[i];
+    if (e.type !== 'network') continue;
+    if (e.to !== 'container_apps_env') continue;
+    if (!e.label || !e.label.toLowerCase().includes('vnet-injected aca environment')) continue;
+    EDGES.splice(i, 1);
+  }}
+
+  // Ensure PE relationship lines are labeled consistently.
+  const nodeById = {{}};
+  NODES.forEach(n => {{ nodeById[n.id] = n; }});
+  EDGES.forEach(e => {{
+    const fromNode = nodeById[e.from];
+    const toNode = nodeById[e.to];
+    if (!fromNode || !toNode) return;
+    const peLink = (fromNode.type === 'pe' && toNode.type !== 'pe') || (toNode.type === 'pe' && fromNode.type !== 'pe');
+    if (peLink) {{
+      e.label = 'Private Link';
+      e.type = 'private';
+      e.color = '#5C2D91';
+      e.dash = '3,3';
+    }}
+    // Keep all arrows, but reduce noisy text for topology readability.
+    if (e.type === 'network' && e.label && e.label !== 'VNET injection') {{
+      e.label = '';
+    }}
+  }});
+
+  // Subnets must span horizontally.
+  const preferredSubnetOrder = ['private-endpoints', 'container-apps', 'acr-agent-pool'];
+  const known = preferredSubnetOrder.filter(s => subnetGroups[s] && subnetGroups[s].length > 0);
+  const extra = Object.keys(subnetGroups).filter(s => !preferredSubnetOrder.includes(s)).sort();
+  const subnets = [...known, ...extra];
+
+  const SUBNET_Y = 80;
+  let subnetX = 60;
+  const SUBNET_GAP = 24;
+  const endpointCellW = PE_W + 36;
+  const endpointCellH = PE_H + 20;
+
+  subnets.forEach(subnet => {{
+    const nodes = subnetGroups[subnet];
+    const cols = Math.max(1, Math.min(nodes.length, 5));
+    const rows = Math.ceil(nodes.length / cols);
+    const subnetW = Math.max(240, cols * endpointCellW + GROUP_PAD * 2);
+    const subnetH = rows * endpointCellH + GROUP_PAD + GROUP_TITLE_H;
+
+    nodes.forEach((n, i) => {{
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      positions[n.id] = {{
+        x: subnetX + GROUP_PAD + col * endpointCellW + (endpointCellW - PE_W) / 2,
+        y: SUBNET_Y + GROUP_TITLE_H + row * endpointCellH + (endpointCellH - PE_H) / 2,
+      }};
+    }});
+
+    groupBoxes.push({{
+      cat: subnet,
+      x: subnetX,
+      y: SUBNET_Y,
+      w: subnetW,
+      h: subnetH,
+      color: '#5C2D91',
+      isSubnet: true,
+    }});
+
+    subnetX += subnetW + SUBNET_GAP;
+  }});
+
+  // Compute/Security/DevOps/Monitoring stay below the VNet boundary.
+  const extCatGroups = {{}};
+  externalNodes.forEach(n => {{
+    const cat = n.category || 'Azure';
+    if (!extCatGroups[cat]) extCatGroups[cat] = [];
+    extCatGroups[cat].push(n);
+  }});
+
+  const preferredCats = ['Compute', 'Security', 'DevOps', 'Monitoring', 'Monitor'];
+  const orderedCats = [
+    ...preferredCats.filter(cat => extCatGroups[cat] && extCatGroups[cat].length > 0),
+    ...Object.keys(extCatGroups).filter(cat => !preferredCats.includes(cat)).sort(),
+  ];
+
+  const subnetBottom = groupBoxes.filter(gb => gb.isSubnet).length > 0
+    ? Math.max(...groupBoxes.filter(gb => gb.isSubnet).map(gb => gb.y + gb.h))
+    : 220;
+  const EXT_Y = subnetBottom + 170;
+  let extX = 60;
+  let extY = EXT_Y;
+  let extRowMaxH = 0;
+  const EXT_ROW_MAX_W = 1500;
+
+  function extGroupDimensions(nodeCount) {{
+    const cols = Math.min(nodeCount, 2); // narrower groups for a more vertical composition
+    const rows = Math.ceil(nodeCount / 2);
+    const w = cols * CELL_W + GROUP_PAD * 2;
+    const h = rows * CELL_H + GROUP_PAD + GROUP_TITLE_H;
+    return {{ w, h, cols, rows }};
+  }}
+
+  orderedCats.forEach(cat => {{
+    const nodes = extCatGroups[cat];
+    const dim = extGroupDimensions(nodes.length);
+
+    if (extX + dim.w > 60 + EXT_ROW_MAX_W && extX > 60) {{
+      extX = 60;
+      extY += extRowMaxH + GROUP_GAP;
+      extRowMaxH = 0;
+    }}
+
+    nodes.forEach((n, i) => {{
+      const col = i % dim.cols;
+      const row = Math.floor(i / dim.cols);
+      positions[n.id] = {{
+        x: extX + GROUP_PAD + col * CELL_W + (CELL_W - SVC_W) / 2,
+        y: extY + GROUP_TITLE_H + row * CELL_H + (CELL_H - SVC_H) / 2,
+      }};
+    }});
+    groupBoxes.push({{
+      cat,
+      x: extX,
+      y: extY,
+      w: dim.w,
+      h: dim.h,
+      color: nodes[0]?.color || '#0078D4',
+      isBottom: true,
+      isExternal: true,
+    }});
+    extX += dim.w + GROUP_GAP;
+    extRowMaxH = Math.max(extRowMaxH, dim.h);
+  }});
 
 }} else {{
   // ── Category-based layout (original) ──
@@ -958,7 +1299,7 @@ if (useRgLayout) {{
       color: '#5C2D91', isPE: true
     }});
   }}
-}} else {{
+}} else if (LAYOUT !== 'network-topology') {{
   // Category mode: PE nodes in separate group above service groups
   const PE_Y = 40;
   if (peNodes.length > 0) {{
@@ -1004,8 +1345,8 @@ groupBoxes.forEach((gb, idx) => {{
   NODES.forEach(n => {{
     const pos = positions[n.id];
     if (!pos) return;
-    const nw = n.type === 'pe' ? PE_W : SVC_W;
-    const nh = n.type === 'pe' ? PE_H : SVC_H;
+    const nw = isEndpointType(n.type) ? PE_W : SVC_W;
+    const nh = isEndpointType(n.type) ? PE_H : SVC_H;
     const ncx = pos.x + nw / 2;
     const ncy = pos.y + nh / 2;
     if (ncx >= gb.x && ncx <= gb.x + gb.w && ncy >= gb.y && ncy <= gb.y + gb.h) {{
@@ -1109,10 +1450,12 @@ function renderDiagram() {{
   // ── VNet bounds (hoisted so avoidNodes can push detours outside VNet) ──
   let _vnetBounds = null;
   if (!useRgLayout) {{
-    const _pg = groupBoxes.filter(gb => !gb.isBottom);
-    const _hasPriv = NODES.some(n => n.private && n.type !== 'pe');
+    const _pg = LAYOUT === 'network-topology'
+      ? groupBoxes.filter(gb => gb.isSubnet)
+      : groupBoxes.filter(gb => !gb.isBottom);
+    const _hasPriv = NODES.some(n => n.private && !isEndpointType(n.type));
     const _hasVNI = VNET_INFO && VNET_INFO.length > 0;
-    const _hasPe = NODES.some(n => n.type === 'pe');
+    const _hasPe = NODES.some(n => isEndpointType(n.type));
     if (_pg.length > 0 && (_hasPriv || _hasVNI || _hasPe)) {{
       const vx = Math.min(..._pg.map(g => g.x)) - 16;
       const vy = Math.min(..._pg.map(g => g.y)) - 36;
@@ -1124,10 +1467,12 @@ function renderDiagram() {{
 
   // ── Draw VNet boundary (only in category-based layout, not RG layout) ──
   if (!useRgLayout) {{
-  const privateGroups = groupBoxes.filter(gb => !gb.isBottom);
-  const hasPrivateNodes = NODES.some(n => n.private && n.type !== 'pe');
+  const privateGroups = LAYOUT === 'network-topology'
+    ? groupBoxes.filter(gb => gb.isSubnet)
+    : groupBoxes.filter(gb => !gb.isBottom);
+  const hasPrivateNodes = NODES.some(n => n.private && !isEndpointType(n.type));
   const hasVNetInfo = VNET_INFO && VNET_INFO.length > 0;
-  const hasPeNodes = NODES.some(n => n.type === 'pe');
+  const hasPeNodes = NODES.some(n => isEndpointType(n.type));
   const showVNet = hasPrivateNodes || hasVNetInfo || hasPeNodes;
 
   if (privateGroups.length > 0 && showVNet) {{
@@ -1148,10 +1493,10 @@ function renderDiagram() {{
       const vl = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       vl.setAttribute('class', 'vnet-boundary-label');
       vl.setAttribute('style', 'cursor: pointer;');
-      vl.innerHTML = `<svg x="${{vx + 10}}" y="${{vy + 6}}" width="20" height="20" viewBox="0 0 48 48">
-        <rect x="6" y="6" width="36" height="36" rx="4" fill="none" stroke="#5C2D91" stroke-width="3"/>
-        <circle cx="16" cy="18" r="3" fill="#5C2D91"/><circle cx="32" cy="18" r="3" fill="#5C2D91"/><circle cx="24" cy="32" r="3" fill="#5C2D91"/>
-      </svg>
+      const vnetBoundaryIcon = VNET_ICON_URI
+        ? `<image x="${{vx + 10}}" y="${{vy + 6}}" width="20" height="20" href="${{VNET_ICON_URI}}"/>`
+        : `<svg x="${{vx + 10}}" y="${{vy + 6}}" width="20" height="20" viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="4" fill="none" stroke="#5C2D91" stroke-width="3"/><circle cx="16" cy="18" r="3" fill="#5C2D91"/><circle cx="32" cy="18" r="3" fill="#5C2D91"/><circle cx="24" cy="32" r="3" fill="#5C2D91"/></svg>`;
+      vl.innerHTML = `${{vnetBoundaryIcon}}
       <text x="${{vx + 34}}" y="${{vy + 20}}" font-size="12" font-weight="600" fill="#5C2D91" font-family="Segoe UI, sans-serif">${{vnetLabel}}</text>`;
       root.appendChild(vl);
 
@@ -1168,6 +1513,7 @@ function renderDiagram() {{
     if (gb.isPE) {{
       // PE group — always draw with dashed style
       const gr = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      gr.setAttribute('class', 'group-box pe-group');
       gr.setAttribute('x', gb.x); gr.setAttribute('y', gb.y);
       gr.setAttribute('width', gb.w); gr.setAttribute('height', gb.h);
       gr.setAttribute('rx', '8'); gr.setAttribute('fill', '#f3eef9');
@@ -1177,6 +1523,7 @@ function renderDiagram() {{
     }} else {{
       // Service group (category or RG)
       const gr = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      gr.setAttribute('class', 'group-box');
       gr.setAttribute('x', gb.x); gr.setAttribute('y', gb.y);
       gr.setAttribute('width', gb.w); gr.setAttribute('height', gb.h);
       gr.setAttribute('rx', '8');
@@ -1230,8 +1577,8 @@ function renderDiagram() {{
       groupDragNodes = NODES.filter(n => {{
         const pos = positions[n.id];
         if (!pos) return false;
-        const nw = n.type === 'pe' ? PE_W : SVC_W;
-        const nh = n.type === 'pe' ? PE_H : SVC_H;
+        const nw = isEndpointType(n.type) ? PE_W : SVC_W;
+        const nh = isEndpointType(n.type) ? PE_H : SVC_H;
         const cx = pos.x + nw/2, cy = pos.y + nh/2;
         return cx >= gb.x && cx <= gb.x + gb.w && cy >= gb.y && cy <= gb.y + gb.h;
       }}).map(n => n.id);
@@ -1274,7 +1621,7 @@ function renderDiagram() {{
     NODES.forEach(n => {{
       const pos = positions[n.id];
       if (!pos) return;
-      const h = n.type === 'pe' ? PE_H : SVC_H;
+      const h = isEndpointType(n.type) ? PE_H : SVC_H;
       if (pos.y < minY) minY = pos.y;
       if (pos.y + h > maxY) maxY = pos.y + h;
     }});
@@ -1284,8 +1631,8 @@ function renderDiagram() {{
   function getNodeBox(node) {{
     const pos = positions[node.id];
     if (!pos) return null;
-    const w = node.type === 'pe' ? PE_W : SVC_W;
-    const h = node.type === 'pe' ? PE_H : SVC_H;
+    const w = isEndpointType(node.type) ? PE_W : SVC_W;
+    const h = isEndpointType(node.type) ? PE_H : SVC_H;
     return {{ x: pos.x, y: pos.y, w, h, cx: pos.x + w/2, cy: pos.y + h/2 }};
   }}
 
@@ -1609,8 +1956,8 @@ function renderDiagram() {{
           if (node.id === fromId || node.id === toId) continue;
           const pos = positions[node.id];
           if (!pos) continue;
-          const nw = node.type === 'pe' ? PE_W : SVC_W;
-          const nh = (node.type === 'pe' ? PE_H : SVC_H) + 20; // include text below box
+          const nw = isEndpointType(node.type) ? PE_W : SVC_W;
+          const nh = (isEndpointType(node.type) ? PE_H : SVC_H) + 20; // include text below box
 
           if (!segHitsNode(p1.x, p1.y, p2.x, p2.y, pos, nw, nh, MARGIN)) continue;
 
@@ -1709,9 +2056,18 @@ function renderDiagram() {{
     if (!fromBox || !toBox) {{ _edgeSides.push(null); return; }}
 
     const isPeEdge = edge.type === 'private';
+    const isSyntheticNicEdge = (typeof edge.from === 'string' && edge.from.startsWith('__nic__')) ||
+                               (typeof edge.to === 'string' && edge.to.startsWith('__nic__'));
+    const isVnetInjection = (
+      LAYOUT === 'network-topology' &&
+      edge.type === 'network' &&
+      (edge.label === 'VNET injection' || isSyntheticNicEdge)
+    );
     let exitSide, entrySide;
     if (isPeEdge) {{
       exitSide = 'bottom'; entrySide = 'top';
+    }} else if (isVnetInjection) {{
+      exitSide = 'top'; entrySide = 'bottom';
     }} else {{
       const dx = toBox.cx - fromBox.cx;
       const dy = toBox.cy - fromBox.cy;
@@ -1727,7 +2083,7 @@ function renderDiagram() {{
     const nk = `${{edge.to}}_${{entrySide}}`;
     _sideTotal[ek] = (_sideTotal[ek] || 0) + 1;
     _sideTotal[nk] = (_sideTotal[nk] || 0) + 1;
-    _edgeSides.push({{ exitSide, entrySide, isPeEdge, fromBox, toBox, edge }});
+    _edgeSides.push({{ exitSide, entrySide, isPeEdge, isVnetInjection, fromBox, toBox, edge }});
   }});
 
   // ── RACK MARSHALLING: build channel map for inter-group edge bundling ──
@@ -1736,8 +2092,8 @@ function renderDiagram() {{
   NODES.forEach(n => {{
     const pos = positions[n.id];
     if (!pos) return;
-    const nw = n.type === 'pe' ? PE_W : SVC_W;
-    const nh = n.type === 'pe' ? PE_H : SVC_H;
+    const nw = isEndpointType(n.type) ? PE_W : SVC_W;
+    const nh = isEndpointType(n.type) ? PE_H : SVC_H;
     const cx = pos.x + nw / 2, cy = pos.y + nh / 2;
     for (let gi = 0; gi < groupBoxes.length; gi++) {{
       const gb = groupBoxes[gi];
@@ -1752,6 +2108,7 @@ function renderDiagram() {{
   const _chEdges = {{}};     // key → [edgeIdx, ...]
   _edgeSides.forEach((info, idx) => {{
     if (!info || info.isPeEdge) return;
+    if (info.isVnetInjection) return;
     const sg = _nodeGrp[info.edge.from], tg = _nodeGrp[info.edge.to];
     if (sg === undefined || tg === undefined) return;
 
@@ -1819,21 +2176,46 @@ function renderDiagram() {{
   const _allEdgePaths = [];
   _edgeSides.forEach((info, idx) => {{
     if (!info) return;
-    const {{ exitSide, entrySide, isPeEdge, fromBox, toBox, edge }} = info;
+    const {{ exitSide, entrySide, isPeEdge, isVnetInjection, fromBox, toBox, edge }} = info;
     let pts;
 
     if (isPeEdge) {{
       const sp = staggeredExit(edge.from, fromBox, 'bottom');
       const ep = staggeredExit(edge.to, toBox, 'top');
-      if (Math.abs(sp.x - ep.x) < 8) {{
-        pts = [sp, ep];
+      if (LAYOUT === 'network-topology') {{
+        // Keep Private Link visually local: avoid long corridor detours.
+        const preferredNearTarget = ep.y - 56;
+        const minFromSource = sp.y + 36;
+        const maxFromTarget = ep.y - 24;
+        const midY = Math.max(minFromSource, Math.min(preferredNearTarget, maxFromTarget));
+        if (Math.abs(sp.x - ep.x) < 8) {{
+          pts = [sp, {{x: sp.x, y: midY}}, ep];
+        }} else {{
+          pts = [sp, {{x: sp.x, y: midY}}, {{x: ep.x, y: midY}}, ep];
+        }}
       }} else {{
-        let midY = (sp.y + ep.y) / 2;
-        midY = Math.max(midY, fromBox.y + fromBox.h + 40);
-        midY = Math.min(midY, toBox.y - 40);
+        if (Math.abs(sp.x - ep.x) < 8) {{
+          pts = [sp, ep];
+        }} else {{
+          let midY = (sp.y + ep.y) / 2;
+          midY = Math.max(midY, fromBox.y + fromBox.h + 40);
+          midY = Math.min(midY, toBox.y - 40);
+          pts = [sp, {{x: sp.x, y: midY}}, {{x: ep.x, y: midY}}, ep];
+        }}
+        pts = avoidNodes(pts, edge.from, edge.to);
+      }}
+    }} else if (isVnetInjection) {{
+      // Keep VNET injection edges consistent and local in topology mode.
+      const sp = staggeredExit(edge.from, fromBox, 'top');
+      const ep = staggeredExit(edge.to, toBox, 'bottom');
+      const preferredNearTarget = ep.y + 36;
+      const maxFromSource = sp.y - 30;
+      const midY = Math.min(maxFromSource, preferredNearTarget);
+      if (Math.abs(sp.x - ep.x) < 8) {{
+        pts = [sp, {{x: sp.x, y: midY}}, ep];
+      }} else {{
         pts = [sp, {{x: sp.x, y: midY}}, {{x: ep.x, y: midY}}, ep];
       }}
-      pts = avoidNodes(pts, edge.from, edge.to);
     }} else {{
       const sp = staggeredExit(edge.from, fromBox, exitSide);
       const ep = staggeredExit(edge.to, toBox, entrySide);
@@ -1877,8 +2259,8 @@ function renderDiagram() {{
     // 3 cases: (a) already orthogonal + long enough → skip
     //          (b) orthogonal but short → extend existing turn point
     //          (c) non-orthogonal → insert 2-point connector
-    const _eSide = isPeEdge ? 'bottom' : exitSide;
-    const _nSide = isPeEdge ? 'top' : entrySide;
+    const _eSide = isPeEdge ? 'bottom' : (isVnetInjection ? 'top' : exitSide);
+    const _nSide = isPeEdge ? 'top' : (isVnetInjection ? 'bottom' : entrySide);
     const _STUB = 40;
     if (pts.length >= 3) {{
       // --- EXIT end ---
@@ -1977,7 +2359,7 @@ function renderDiagram() {{
       }}
     }}
 
-    _allEdgePaths.push({{ edge, pts, isPeEdge }});
+    _allEdgePaths.push({{ edge, pts, isPeEdge, isVnetInjection }});
   }});
 
   // OVERLAP SEPARATION — shift collinear overlapping segments apart
@@ -1985,7 +2367,9 @@ function renderDiagram() {{
   const OSEP = 8;
   for (let pass = 0; pass < 4; pass++) {{
     for (let i = 0; i < _allEdgePaths.length; i++) {{
+      if (_allEdgePaths[i].isVnetInjection) continue;
       for (let j = i + 1; j < _allEdgePaths.length; j++) {{
+        if (_allEdgePaths[j].isVnetInjection) continue;
         const pA = _allEdgePaths[i].pts;
         const pB = _allEdgePaths[j].pts;
         const dir = (j % 2 === 0) ? 1 : -1;
@@ -2108,7 +2492,7 @@ function renderDiagram() {{
     // Find edge with most crossings that hasn't been tried
     let worstIdx = -1, worstCnt = 0;
     for (let i = 0; i < _allEdgePaths.length; i++) {{
-      if (_allEdgePaths[i].isPeEdge || _tried.has(i)) continue;
+      if (_allEdgePaths[i].isPeEdge || _allEdgePaths[i].isVnetInjection || _tried.has(i)) continue;
       const cnt = _cntCross(i);
       if (cnt > worstCnt) {{ worstCnt = cnt; worstIdx = i; }}
     }}
@@ -2269,6 +2653,7 @@ function renderDiagram() {{
   for (let _blPass = 0; _blPass < 20; _blPass++) {{
     let _worstEdge = -1, _worstCount = 0;
     for (let i = 0; i < _allEdgePaths.length; i++) {{
+      if (_allEdgePaths[i].isVnetInjection) continue;
       if (_rerouted.has(i)) continue;
       let cnt = 0;
       const pB = _allEdgePaths[i].pts;
@@ -2352,6 +2737,7 @@ function renderDiagram() {{
   for (let _rSep = 0; _rSep < 6; _rSep++) {{
     for (let i = 0; i < _allEdgePaths.length; i++) {{
       for (let j = i + 1; j < _allEdgePaths.length; j++) {{
+        if (_allEdgePaths[i].isVnetInjection || _allEdgePaths[j].isVnetInjection) continue;
         const pA = _allEdgePaths[i].pts;
         const pB = _allEdgePaths[j].pts;
         // Separate all edge pairs (rerouted or not) to handle post-reroute overlaps
@@ -2412,6 +2798,7 @@ function renderDiagram() {{
   for (let _fSep = 0; _fSep < 4; _fSep++) {{
     for (let i = 0; i < _allEdgePaths.length; i++) {{
       for (let j = i + 1; j < _allEdgePaths.length; j++) {{
+        if (_allEdgePaths[i].isVnetInjection || _allEdgePaths[j].isVnetInjection) continue;
         const pA = _allEdgePaths[i].pts;
         const pB = _allEdgePaths[j].pts;
         for (let si = 0; si < pA.length - 1; si++) {{
@@ -2509,7 +2896,7 @@ function renderDiagram() {{
 
   // RENDER EDGES — no bridge arcs, just orthogonal paths with color coding
 
-  function renderEdge({{ edge, pts, isPeEdge, edgeIdx }}) {{
+  function renderEdge({{ edge, pts, isPeEdge, isVnetInjection, edgeIdx }}) {{
     let pathD;
     if (pts.length <= 2) {{
       pathD = `M ${{pts[0].x}} ${{pts[0].y}} L ${{pts[pts.length - 1].x}} ${{pts[pts.length - 1].y}}`;
@@ -2519,15 +2906,20 @@ function renderDiagram() {{
 
     // Determine edge color: PE=purple, crossing=colored, normal=gray
     let edgeStroke, edgeOpacity;
-    if (isPeEdge) {{
-      edgeStroke = '#5C2D91';
-      edgeOpacity = '0.5';
-    }} else if (_edgeColor[edgeIdx] !== undefined) {{
-      edgeStroke = _CROSS_COLORS[_edgeColor[edgeIdx] % _CROSS_COLORS.length];
-      edgeOpacity = '0.75';
+    if (LAYOUT === 'network-topology') {{
+      edgeStroke = edge.color || '#8a8886';
+      edgeOpacity = isPeEdge ? '0.6' : '0.75';
     }} else {{
-      edgeStroke = '#8a8886';
-      edgeOpacity = '0.65';
+      if (isPeEdge) {{
+        edgeStroke = '#5C2D91';
+        edgeOpacity = '0.5';
+      }} else if (_edgeColor[edgeIdx] !== undefined) {{
+        edgeStroke = _CROSS_COLORS[_edgeColor[edgeIdx] % _CROSS_COLORS.length];
+        edgeOpacity = '0.75';
+      }} else {{
+        edgeStroke = '#8a8886';
+        edgeOpacity = '0.65';
+      }}
     }}
 
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -2539,12 +2931,13 @@ function renderDiagram() {{
     path.setAttribute('marker-end', `url(#${{markerFor(edge.type)}})`);
     path.setAttribute('opacity', edgeOpacity);
     path.classList.add('edge-path');
+    path.setAttribute('data-edge-type', edge.type || 'default');
     path.setAttribute('data-from', edge.from);
     path.setAttribute('data-to', edge.to);
     root.appendChild(path);
 
     // Label placement — collision-aware
-    if (edge.label) {{
+    if (edge.label && LAYOUT !== 'network-topology') {{
       const bw = edge.label.length * 5.5 + 10;
       const bh = 14;
 
@@ -2552,8 +2945,8 @@ function renderDiagram() {{
         return NODES.some(n => {{
           const p = positions[n.id];
           if (!p) return false;
-          const nw = n.type === 'pe' ? PE_W : SVC_W;
-          const nh = n.type === 'pe' ? PE_H : SVC_H;
+          const nw = isEndpointType(n.type) ? PE_W : SVC_W;
+          const nh = isEndpointType(n.type) ? PE_H : SVC_H;
           return lx + bw/2 > p.x && lx - bw/2 < p.x + nw
               && ly + bh/2 > p.y && ly - bh/2 < p.y + nh;
         }});
@@ -2599,9 +2992,9 @@ function renderDiagram() {{
   NODES.forEach(node => {{
     const pos = positions[node.id];
     if (!pos) return;
-    const isPe = node.type === 'pe';
-    const nw = isPe ? PE_W : SVC_W;
-    const nh = isPe ? PE_H : SVC_H;
+    const isEndpoint = isEndpointType(node.type);
+    const nw = isEndpoint ? PE_W : SVC_W;
+    const nh = isEndpoint ? PE_H : SVC_H;
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     g.setAttribute('class', 'node');
     g.setAttribute('data-id', node.id);
@@ -2624,9 +3017,9 @@ function renderDiagram() {{
     g.appendChild(accent);
 
     // Icon — official Azure icon (data URI) preferred, fallback to SVG
-    const iconSize = isPe ? 28 : 36;
+    const iconSize = isEndpoint ? 28 : 36;
     const iconX = (nw - iconSize) / 2;
-    const iconY = isPe ? 12 : 14;
+    const iconY = isEndpoint ? 12 : 14;
     if (node.icon_data_uri) {{
       // Official Azure icon (Base64 image)
       const iconImg = document.createElementNS('http://www.w3.org/2000/svg', 'image');
@@ -2646,18 +3039,20 @@ function renderDiagram() {{
 
     // Name — extra gap below icon (icon bottom ~50, name baseline at 74 → 24px breathing room)
     const name = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    name.setAttribute('x', nw/2); name.setAttribute('y', isPe ? 64 : 74);
+    name.setAttribute('class', 'node-name');
+    name.setAttribute('x', nw/2); name.setAttribute('y', isEndpoint ? 64 : 74);
     name.setAttribute('text-anchor', 'middle');
-    name.setAttribute('font-size', isPe ? '10' : '11');
+    name.setAttribute('font-size', isEndpoint ? '10' : '11');
     name.setAttribute('font-weight', '600'); name.setAttribute('fill', '#323130');
     name.setAttribute('font-family', 'Segoe UI, sans-serif');
-    const maxC = isPe ? 14 : 20;
+    const maxC = isEndpoint ? 14 : 20;
     name.textContent = node.name.length > maxC ? node.name.substring(0, maxC-1) + '..' : node.name;
     g.appendChild(name);
 
     // SKU label
-    if (!isPe && node.sku) {{
+    if (!isEndpoint && node.sku) {{
       const sku = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      sku.setAttribute('class', 'node-sku');
       sku.setAttribute('x', nw/2); sku.setAttribute('y', 90);
       sku.setAttribute('text-anchor', 'middle');
       sku.setAttribute('font-size', '10'); sku.setAttribute('fill', '#a19f9d');
@@ -2666,7 +3061,7 @@ function renderDiagram() {{
       g.appendChild(sku);
     }}
 
-    if (isPe && node.details.length > 0) {{
+    if (isEndpoint && node.details.length > 0 && LAYOUT !== 'network-topology') {{
       const det = document.createElementNS('http://www.w3.org/2000/svg', 'text');
       det.setAttribute('x', nw/2); det.setAttribute('y', 76);
       det.setAttribute('text-anchor', 'middle');
@@ -2677,7 +3072,7 @@ function renderDiagram() {{
     }}
 
     // Service type label below (not category — show actual service type name)
-    if (!isPe) {{
+    if (!isEndpoint) {{
       const TYPE_LABELS = {{
         'ai_foundry': 'AI Foundry', 'openai': 'Azure OpenAI', 'search': 'AI Search', 'ai_search': 'AI Search',
         'storage': 'Storage', 'adls': 'ADLS Gen2', 'keyvault': 'Key Vault', 'kv': 'Key Vault',
@@ -2685,12 +3080,12 @@ function renderDiagram() {{
         'sql_server': 'SQL Server', 'sql_database': 'SQL Database', 'cosmos_db': 'Cosmos DB',
         'vm': 'Virtual Machine', 'aks': 'AKS', 'app_service': 'App Service',
         'function_app': 'Function App', 'synapse': 'Synapse', 'vnet': 'VNet',
-        'nsg': 'NSG', 'bastion': 'Bastion', 'pe': 'Private Endpoint',
+        'nsg': 'NSG', 'bastion': 'Bastion', 'pe': 'Private Endpoint', 'nic': 'Network Interface',
         'log_analytics': 'Log Analytics', 'app_insights': 'App Insights',
         'monitor': 'Monitor', 'acr': 'Container Registry', 'container_registry': 'Container Registry',
         'document_intelligence': 'Doc Intelligence', 'form_recognizer': 'Doc Intelligence',
         'cdn': 'CDN', 'event_hub': 'Event Hub', 'redis': 'Redis Cache',
-        'devops': 'Azure DevOps', 'app_gateway': 'App Gateway',
+        'devops': 'GitHub', 'app_gateway': 'App Gateway',
         'iot_hub': 'IoT Hub', 'stream_analytics': 'Stream Analytics',
         'vpn_gateway': 'VPN Gateway', 'front_door': 'Front Door',
         'ai_hub': 'AI Hub', 'firewall': 'Firewall',
@@ -2707,7 +3102,7 @@ function renderDiagram() {{
     }}
 
     // Private badge on card
-    if (node.private && !isPe) {{
+    if (node.private && !isEndpoint) {{
       const badge = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       const br = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       br.setAttribute('x', nw - 8); br.setAttribute('y', '4');
@@ -2950,7 +3345,7 @@ document.addEventListener('mouseup', () => {{
 function buildSidebar() {{
   const list = document.getElementById('service-list');
   const byCat = {{}};
-  NODES.forEach(n => {{ if (!byCat[n.category]) byCat[n.category] = []; byCat[n.category].push(n); }});
+  NODES.filter(n => !n.synthetic).forEach(n => {{ if (!byCat[n.category]) byCat[n.category] = []; byCat[n.category].push(n); }});
   Object.entries(byCat).forEach(([cat, nodes]) => {{
     const cd = document.createElement('div');
     cd.className = 'cat-label'; cd.textContent = cat;
@@ -3001,18 +3396,20 @@ renderDiagram();
 buildSidebar();
 
 // ── VNet sidebar card (added dynamically if VNet boundary exists) ──
-if (VNET_INFO || NODES.some(n => n.private && n.type !== 'pe') || NODES.some(n => n.type === 'pe')) {{
+if (VNET_INFO || NODES.some(n => n.private && !isEndpointType(n.type)) || NODES.some(n => isEndpointType(n.type))) {{
   const list = document.getElementById('service-list');
   // Insert at the top
   const catLabel = document.createElement('div');
   catLabel.className = 'cat-label'; catLabel.textContent = 'NETWORK';
   const card = document.createElement('div');
   card.className = 'service-card'; card.id = 'card-vnet-boundary';
-  const vnetIcon = '<rect x="6" y="6" width="36" height="36" rx="4" fill="none" stroke="#5C2D91" stroke-width="3"/><circle cx="16" cy="18" r="3" fill="#5C2D91"/><circle cx="32" cy="18" r="3" fill="#5C2D91"/><circle cx="24" cy="32" r="3" fill="#5C2D91"/>';
+  const vnetIconHtml = VNET_ICON_URI
+    ? `<img src="${{VNET_ICON_URI}}" width="28" height="28" style="object-fit:contain;"/>`
+    : `<svg viewBox="0 0 48 48"><rect x="6" y="6" width="36" height="36" rx="4" fill="none" stroke="#5C2D91" stroke-width="3"/><circle cx="16" cy="18" r="3" fill="#5C2D91"/><circle cx="32" cy="18" r="3" fill="#5C2D91"/><circle cx="24" cy="32" r="3" fill="#5C2D91"/></svg>`;
   const vnetDetails = VNET_INFO ? VNET_INFO.split('|').map(s => s.trim()) : [];
   card.innerHTML = `
     <div class="service-card-header">
-      <div class="sc-icon"><svg viewBox="0 0 48 48">${{vnetIcon}}</svg></div>
+      <div class="sc-icon">${{vnetIconHtml}}</div>
       <div>
         <div class="service-name">Virtual Network</div>
         <div class="service-sku">vnet</div>
@@ -3031,7 +3428,7 @@ setTimeout(fitToScreen, 100);
 </html>"""
     return html
 
-def generate_diagram(services, connections, title="Azure Architecture", vnet_info="", hierarchy=None):
+def generate_diagram(services, connections, title="Azure Architecture", vnet_info="", hierarchy=None, layout="category"):
     """Generate an interactive Azure architecture diagram as an HTML string.
 
     Args:
@@ -3040,8 +3437,9 @@ def generate_diagram(services, connections, title="Azure Architecture", vnet_inf
         title: diagram title string.
         vnet_info: VNet CIDR info string.
         hierarchy: optional subscription/RG hierarchy list.
+        layout: layout mode: "category" (default) or "network-topology" (subnet-grouped).
 
     Returns:
         HTML string containing the interactive diagram.
     """
-    return generate_html(services, connections, title, vnet_info=vnet_info, hierarchy=hierarchy)
+    return generate_html(services, connections, title, vnet_info=vnet_info, hierarchy=hierarchy, layout=layout)

@@ -1,0 +1,74 @@
+[
+  {
+    "from": "github_actions",
+    "to": "acr",
+    "type": "security",
+    "label": "AcrPush (federated principal)"
+  },
+  {
+    "from": "gh_runner_job",
+    "to": "acr",
+    "type": "api",
+    "label": "AcrPull"
+  },
+  {
+    "from": "api_container_app",
+    "to": "acr",
+    "type": "api",
+    "label": "AcrPull"
+  },
+  {
+    "from": "gh_runner_job",
+    "to": "key_vault",
+    "type": "security",
+    "label": "Key Vault secret reference"
+  },
+  {
+    "from": "api_container_app",
+    "to": "container_apps_env",
+    "type": "network",
+    "label": "Runs in VNet-injected ACA environment"
+  },
+  {
+    "from": "gh_runner_job",
+    "to": "container_apps_env",
+    "type": "network",
+    "label": "Runs in VNet-injected ACA environment"
+  },
+  {
+    "from": "container_apps_env",
+    "to": "law",
+    "type": "data",
+    "label": "Platform logs"
+  },
+  {
+    "from": "acr",
+    "to": "law",
+    "type": "data",
+    "label": "ACR diagnostics"
+  },
+  {
+    "from": "key_vault",
+    "to": "law",
+    "type": "data",
+    "label": "Key Vault diagnostics"
+  },
+  {
+    "from": "acr_pe",
+    "to": "acr",
+    "type": "private",
+    "label": "Private Link"
+  },
+  {
+    "from": "kv_pe",
+    "to": "key_vault",
+    "type": "private",
+    "label": "Private Link"
+  },
+  {
+    "from": "acr_agent_pool",
+    "to": "acr",
+    "type": "network",
+    "label": "Private ACR Tasks via separately injected subnet"
+  }
+]
