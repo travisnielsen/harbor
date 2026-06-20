@@ -1,0 +1,40 @@
+name: Feature request
+description: Propose an improvement to Harbor infrastructure, automation, or docs.
+title: "feat: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form to propose enhancements for workflows, Terraform modules, runner bootstrap, or helper scripts.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What problem are you trying to solve?
+      placeholder: Current behavior makes it hard to ...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the change and affected surfaces.
+      placeholder: Update infra/terraform/... and .github/workflows/... to ...
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional alternatives and tradeoffs.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-submit checks
+      options:
+        - label: I reviewed AGENTS.md and .github/copilot-instructions.md
+          required: true
+        - label: I identified affected workflows, Terraform files, and scripts
+          required: true

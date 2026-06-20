@@ -1,0 +1,64 @@
+---
+name: CI
+
+on:
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+
+permissions:
+  contents: read
+
+jobs:
+  terraform:
+    name: Terraform format and validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform fmt check
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/terraform fmt -check -recursive
+
+      - name: Terraform init (backend disabled)
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/terraform init -backend=false
+
+      - name: Terraform validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform -chdir=infra/terraform validate
+
+  shell:
+    name: Shell syntax checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate shell scripts parse
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/update-gh-vars.sh
+          bash -n infra/github-runner/entrypoint.sh
