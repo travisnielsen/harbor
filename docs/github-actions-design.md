@@ -8,8 +8,9 @@ You need the following access and tools before starting.
 
 | Area | Requirement |
 | --- | --- |
-| Azure | Permission to create app registrations or managed identities, create service principals, assign RBAC roles, deploy infrastructure, and configure any required data-plane access |
-| GitHub | Admin access to the target repository's Actions settings, variables, secrets, and self-hosted runner settings if private runners are used |
+| Azure | Permission to create and assign RBAC roles, deploy infrastructure, and configure any required data-plane access |
+| Entra ID | Permission to create app registrations and federated credentials (or use a service principal provided by the identity team) |
+| GitHub | Admin access to the target repository's Actions settings, variables, secrets, and self-hosted runner settings |
 | Local tools | Azure CLI (`az`), GitHub CLI (`gh`), Terraform if infrastructure is deployed with Terraform, PowerShell or bash depending on your scripts |
 | Repository | GitHub Actions workflows that use `azure/login` with OIDC and include `permissions: id-token: write` |
 
@@ -26,110 +27,219 @@ Define these values up front:
 | `<workload-name>` | Short workload name used in resource names |
 | `<environment-name>` | Environment name, such as `dev`, `test`, `prod`, or `sandbox` |
 
-## 2. Decide the federated identity model
+## 2. Entra ID setup
 
-Use one of these identity patterns:
+You work with the identity team to create Azure identities and configure GitHub authentication.
 
-| Pattern | When to use |
-| --- | --- |
-| Entra app registration and service principal | Common default for GitHub Actions deployments across Azure resources |
-| User-assigned managed identity with federated credential | Useful when you want the deployment identity represented as an Azure managed identity |
+**Your decision:** Choose between two models based on your organization's practices:
 
-The workflow shape is the same for both: GitHub obtains an OIDC token, and `azure/login` exchanges that token for an Azure access token.
+1. **Federated OIDC (recommended)**: No secrets in GitHub; uses short-lived OIDC tokens
+2. **Non-federated Service Principal**: Uses a client secret stored as GitHub secret
 
-## 3. Create the federated Azure identity
+For a complete runbook with both paths, including which model to choose and what information to exchange between teams, see `docs/azure-identity-setup.md`.
 
-For an app registration/service principal model:
+The identity team provides you with:
+- Client ID
+- Service principal object ID (for RBAC scoping)
+- Client secret (non-federated model only)
 
-```bash
-az ad app create --display-name "github-actions-<workload-name>-<environment-name>"
+You then distribute appropriate credentials to the infrastructure team and GitHub team.
 
-APP_ID=$(az ad app list \
-  --display-name "github-actions-<workload-name>-<environment-name>" \
-  --query "[0].appId" \
-  -o tsv)
+## 3. Configure GitHub runner identity
 
-az ad sp create --id "$APP_ID"
-```
+This repository uses ephemeral private self-hosted runners. To enable them, the GitHub platform team must complete the runner authentication setup.
 
-Get the service principal object ID:
+### GitHub platform team: Procure runner credentials
 
-```bash
-SP_OBJECT_ID=$(az ad sp show --id "$APP_ID" --query id -o tsv)
-echo "Client ID: $APP_ID"
-echo "Service principal object ID: $SP_OBJECT_ID"
-```
+**Important:** Before the GitHub platform team proceeds, you must provide them with the credentials from Step 2 based on your chosen authentication model:
+- **If Federated OIDC:** Provide the Client ID (needed for Step 5 workflow configuration)
+- **If Non-federated:** Provide the Client ID and Client Secret (needed for Step 4 repository secrets)
 
-For a user-assigned managed identity model:
+Follow the complete steps in `docs/github-runner-auth-setup.md`, which includes:
 
-```bash
-az identity create \
-  --name "github-actions-<workload-name>-<environment-name>" \
-  --resource-group "<resource-group-name>" \
-  --location "<azure-region>"
+1. **Choose an authentication mode:**
+   - **GitHub App (recommended)**: Supports ephemeral runner registration and has minimal permissions surface
+   - **PAT fallback**: Use if a GitHub App cannot be provisioned; requires classic PAT with repository or organization scopes
 
-APP_ID=$(az identity show \
-  --name "github-actions-<workload-name>-<environment-name>" \
-  --resource-group "<resource-group-name>" \
-  --query clientId \
-  -o tsv)
+2. **Complete the procurement for your chosen mode:**
+   - GitHub App path: Create app, install, generate private key, capture installation ID and app ID
+   - PAT path: Create PAT, verify it can mint registration tokens
 
-SP_OBJECT_ID=$(az identity show \
-  --name "github-actions-<workload-name>-<environment-name>" \
-  --resource-group "<resource-group-name>" \
-  --query principalId \
-  -o tsv)
-```
+3. **Set repository variables and secrets:**
+   - **For GitHub App mode:** `GH_RUNNER_APP_ID`, `GH_RUNNER_INSTALLATION_ID`, and `GH_RUNNER_APP_PRIVATE_KEY`
+   - **For PAT mode:** `GH_RUNNER_PAT`
 
-## 4. Create the GitHub federated credential
+### Next steps
 
-For branch-based deployments, use this federated credential subject:
+After credentials are set:
+
+- The bootstrap workflow (`.github/workflows/bootstrap-private-runner.yml`) reads these variables/secrets at runtime and registers ephemeral runners
+- Confirm the workflow log reports the active authentication mode: "Using GitHub App mode (recommended)" or "Using PAT fallback mode"
+- Azure platform team then proceeds with the remaining setup (see Step 4 onwards)
+
+## 4. Configure repository variables and secrets
+
+You provide credentials from identity setup. The GitHub team configures repository variables and secrets based on the chosen authentication model.
+
+In GitHub, go to:
 
 ```text
-repo:<github-owner>/<github-repo>:ref:refs/heads/<branch-name>
+Settings -> Secrets and variables -> Actions
 ```
 
-For app registration/service principal:
+### For Federated OIDC model (recommended):
 
-```bash
-az ad app federated-credential create \
-  --id "$APP_ID" \
-  --parameters '{
-    "name": "github-<branch-name>-branch",
-    "issuer": "https://token.actions.githubusercontent.com",
-    "subject": "repo:<github-owner>/<github-repo>:ref:refs/heads/<branch-name>",
-    "audiences": ["api://AzureADTokenExchange"]
-  }'
-```
+Add these repository variables from identity setup:
 
-For user-assigned managed identity:
+| Variable | Source | Description |
+| --- | --- | --- |
+| `AZURE_CLIENT_ID` | You (from identity team) | Service principal client ID |
+| `AZURE_TENANT_ID` | You (from identity team) | Microsoft Entra tenant ID |
+| `AZURE_SUBSCRIPTION_ID` | Known | Azure subscription ID |
 
-```bash
-az identity federated-credential create \
-  --name "github-<branch-name>-branch" \
-  --identity-name "github-actions-<workload-name>-<environment-name>" \
-  --resource-group "<resource-group-name>" \
-  --issuer "https://token.actions.githubusercontent.com" \
-  --subject "repo:<github-owner>/<github-repo>:ref:refs/heads/<branch-name>" \
-  --audience "api://AzureADTokenExchange"
-```
+No secrets required for this model.
 
-Common subject alternatives:
+### For Non-federated Secret model:
 
-| Scenario | Subject |
+Add these repository variables:
+
+| Variable | Source | Description |
+| --- | --- | --- |
+| `AZURE_CLIENT_ID` | You (from identity team) | Service principal client ID |
+| `AZURE_TENANT_ID` | You (from identity team) | Microsoft Entra tenant ID |
+| `AZURE_SUBSCRIPTION_ID` | Known | Azure subscription ID |
+
+Add this repository secret:
+
+| Secret | Source | Description |
+| --- | --- | --- |
+| `AZURE_CLIENT_SECRET` | You (from identity team) | Service principal client secret |
+
+### Infrastructure variables (both models):
+
+Add these additional variables:
+
+| Variable | Description |
 | --- | --- |
-| Branch deployment | `repo:<github-owner>/<github-repo>:ref:refs/heads/<branch-name>` |
-| Tag deployment | `repo:<github-owner>/<github-repo>:ref:refs/tags/<tag-name>` |
-| Pull request workflow | `repo:<github-owner>/<github-repo>:pull_request` |
-| GitHub environment | `repo:<github-owner>/<github-repo>:environment:<environment-name>` |
+| `AZURE_RESOURCE_GROUP` | Target resource group |
+| `AZURE_LOCATION` | Azure region |
 
-Use the narrowest subject that matches your deployment model.
+### Workload-specific variables (both models):
 
-## 5. Assign Azure RBAC permissions
+Add as needed for your workload:
 
-Grant the federated identity only the roles needed by the workflows. Prefer resource-specific scopes over subscription-wide scopes.
+| Variable | Description |
+| --- | --- |
+| `AZURE_CONTAINER_REGISTRY` | ACR name without `.azurecr.io` |
+| `AZURE_CONTAINER_APP_NAME` | Container App name |
+| `AZURE_CONTAINER_APP_ENVIRONMENT` | Container Apps managed environment name |
+| `AZURE_STATIC_WEB_APP_NAME` | Static Web App name |
+| `AZURE_STORAGE_ACCOUNT` | Storage account name |
+| `AZURE_SQL_SERVER_NAME` | SQL server name without `.database.windows.net` |
+| `AZURE_SQL_DATABASE_NAME` | SQL database name |
+| `AZURE_SEARCH_SERVICE_NAME` | AI Search service name |
+| `AZURE_AI_PROJECT_ENDPOINT` | Azure AI Foundry project endpoint |
+| `NEXT_PUBLIC_API_URL` | Public backend URL for frontend builds |
 
-Typical examples:
+Use repository secrets only for values that are actually secret. OIDC values such as client ID, tenant ID, and subscription ID are commonly stored as variables rather than secrets.
+
+## 5. Update GitHub Actions workflows for OIDC or client secret
+
+Choose the authentication method based on the identity model from Step 2:
+
+### Federated OIDC model (recommended)
+
+Each job needs:
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+```
+
+Example workflow:
+
+```yaml
+name: Deploy
+
+on:
+  push:
+    branches:
+      - <branch-name>
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to Azure (OIDC)
+        uses: azure/login@v2.3.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify Azure context
+        run: az account show
+```
+
+### Non-federated client secret model (legacy)
+
+Use this only if OIDC cannot be configured:
+
+```yaml
+name: Deploy
+
+on:
+  push:
+    branches:
+      - <branch-name>
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Login to Azure (client secret)
+        uses: azure/login@v2.3.0
+        with:
+          creds: '{"clientId":"${{ vars.AZURE_CLIENT_ID }}","clientSecret":"${{ secrets.AZURE_CLIENT_SECRET }}","subscriptionId":"${{ vars.AZURE_SUBSCRIPTION_ID }}","tenantId":"${{ vars.AZURE_TENANT_ID }}"}'
+
+      - name: Verify Azure context
+        run: az account show
+```
+
+### Self-hosted managed identity (Azure-hosted runners only)
+
+For self-hosted runners in Azure with attached managed identity:
+
+```yaml
+- name: Login to Azure with managed identity
+  uses: azure/login@v2.3.0
+  with:
+    auth-type: IDENTITY
+    client-id: ${{ vars.RUNNER_MANAGED_IDENTITY_CLIENT_ID }}
+    tenant-id: ${{ vars.AZURE_TENANT_ID }}
+    subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+```
+
+Do not use managed identity login on untrusted self-hosted runners or public pull request workflows.
+
+## 6. Assign Azure RBAC permissions
+
+Grant the GitHub Identity only the roles needed by the workflows. Prefer resource-specific scopes over subscription-wide scopes.
 
 | Deployment task | Example role | Example scope |
 | --- | --- | --- |
@@ -175,7 +285,7 @@ az role assignment create \
   --scope "$ACR_ID"
 ```
 
-## 6. Configure workload-specific data-plane prerequisites
+## 7. Configure workload-specific data-plane prerequisites
 
 Some services need more than ARM RBAC.
 
@@ -183,146 +293,20 @@ Examples:
 
 | Service | Additional setup that may be required |
 | --- | --- |
-| Azure SQL | Configure Microsoft Entra admin; add the federated principal or a group containing it as an admin or database user; grant database roles such as `db_datareader` or `db_datawriter` |
+| Azure SQL | Configure Microsoft Entra admin; add the GitHub Identity or a group containing it as an admin or database user; grant database roles such as `db_datareader` or `db_datawriter` |
 | Storage with private networking | Run workflows from a runner with network access to private endpoints; grant data-plane roles such as `Storage Blob Data Contributor` |
-| Azure AI Search | Ensure the federated identity can manage indexers, skillsets, data sources, and indexes; configure private links if storage is private |
+| Azure AI Search | Ensure the GitHub Identity can manage indexers, skillsets, data sources, and indexes; configure private links if storage is private |
 | Azure Container Registry with public access disabled | Use a private runner and, if needed, a private ACR task agent pool |
 | Key Vault | Grant RBAC roles or access policies for required secret/certificate operations |
 
 If you use an Entra group for SQL administration, include both:
 
 1. Human administrators who need break-glass or manual access.
-2. The GitHub federated deployment principal.
+2. The GitHub Identity deployment principal.
 
-## 7. Configure repository variables and secrets
+## 8. Deploy infrastructure
 
-In GitHub, go to:
-
-```text
-Settings -> Secrets and variables -> Actions
-```
-
-Add these repository variables:
-
-| Variable | Description |
-| --- | --- |
-| `AZURE_CLIENT_ID` | Federated identity client ID |
-| `AZURE_TENANT_ID` | Microsoft Entra tenant ID |
-| `AZURE_SUBSCRIPTION_ID` | Azure subscription ID |
-| `AZURE_RESOURCE_GROUP` | Target resource group |
-| `AZURE_LOCATION` | Azure region |
-
-Add workload-specific variables as needed:
-
-| Variable | Description |
-| --- | --- |
-| `AZURE_CONTAINER_REGISTRY` | ACR name without `.azurecr.io` |
-| `AZURE_CONTAINER_APP_NAME` | Container App name |
-| `AZURE_CONTAINER_APP_ENVIRONMENT` | Container Apps managed environment name |
-| `AZURE_STATIC_WEB_APP_NAME` | Static Web App name |
-| `AZURE_STORAGE_ACCOUNT` | Storage account name |
-| `AZURE_SQL_SERVER_NAME` | SQL server name without `.database.windows.net` |
-| `AZURE_SQL_DATABASE_NAME` | SQL database name |
-| `AZURE_SEARCH_SERVICE_NAME` | AI Search service name |
-| `AZURE_AI_PROJECT_ENDPOINT` | Azure AI Foundry project endpoint |
-| `NEXT_PUBLIC_API_URL` | Public backend URL for frontend builds |
-
-Use repository secrets only for values that are actually secret. OIDC values such as client ID, tenant ID, and subscription ID are commonly stored as variables rather than secrets.
-
-## 8. Update GitHub Actions workflows for OIDC
-
-Each job that logs into Azure with OIDC needs:
-
-```yaml
-permissions:
-  id-token: write
-  contents: read
-```
-
-Example workflow:
-
-```yaml
-name: Deploy
-
-on:
-  push:
-    branches:
-      - <branch-name>
-  workflow_dispatch:
-
-permissions:
-  id-token: write
-  contents: read
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Login to Azure
-        uses: azure/login@v2.3.0
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Verify Azure context
-        run: az account show
-```
-
-For self-hosted Azure managed identity login, use `auth-type: IDENTITY` only when the runner is hosted in Azure and has the managed identity attached:
-
-```yaml
-- name: Login to Azure with managed identity
-  uses: azure/login@v2.3.0
-  with:
-    auth-type: IDENTITY
-    client-id: ${{ vars.RUNNER_MANAGED_IDENTITY_CLIENT_ID }}
-    tenant-id: ${{ vars.AZURE_TENANT_ID }}
-    subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-```
-
-Do not use managed identity login on untrusted self-hosted runners or public pull request workflows.
-
-## 9. Configure private or self-hosted runners if needed
-
-Use GitHub-hosted runners when your deployment targets are publicly reachable and your security model allows it.
-
-Use private self-hosted runners when:
-
-| Requirement | Reason |
-| --- | --- |
-| Azure resources are behind private endpoints | GitHub-hosted runners cannot reach private network endpoints |
-| ACR public network access is disabled | Builds/pushes may need private network access |
-| SQL, storage, or search data-plane provisioning is private-only | Data seeding must run from inside the network |
-| You need attached managed identity auth | Managed identity requires Azure-hosted runner infrastructure |
-
-If private runners are ephemeral, use a GitHub App for runner registration/scaler authentication where possible.
-
-Recommended GitHub App permissions for runner automation:
-
-| Permission | Access |
-| --- | --- |
-| Actions | Read-only |
-| Administration | Read and write |
-| Metadata | Read-only |
-
-Store the GitHub App values as:
-
-| Type | Name |
-| --- | --- |
-| Variable | `GH_RUNNER_APP_ID` |
-| Variable | `GH_RUNNER_INSTALLATION_ID` |
-| Secret | `GH_RUNNER_APP_PRIVATE_KEY` |
-
-Use a fine-grained PAT only as a fallback, and scope it to the minimum required repositories and permissions.
-
-## 10. Deploy infrastructure
-
-If your environment uses Terraform, include variables for the federated principal:
+If your environment uses Terraform, include variables for the GitHub Identity principal:
 
 ```terraform
 github_federated_principal_object_id = "<service-principal-object-id>"
@@ -350,7 +334,7 @@ gh variable set AZURE_TENANT_ID --repo <github-owner>/<github-repo> --body "<ten
 gh variable set AZURE_SUBSCRIPTION_ID --repo <github-owner>/<github-repo> --body "<subscription-id>"
 ```
 
-## 11. Run one-time provisioning workflows
+## 9. Run one-time provisioning workflows
 
 If your workload has one-time setup workflows, run them in this order:
 
@@ -361,7 +345,7 @@ If your workload has one-time setup workflows, run them in this order:
 
 Prefer workflow steps that fail fast with presence-only variable audits and preflight role checks. Do not print secret or sensitive values in logs.
 
-## 12. Enable continuous deployment workflows
+## 10. Enable continuous deployment workflows
 
 Typical workflow split:
 
@@ -385,7 +369,7 @@ on:
   workflow_dispatch:
 ```
 
-## 13. Validate OIDC and deployment access
+## 11. Validate OIDC and deployment access
 
 Start with a minimal workflow or manual dispatch that runs:
 
@@ -422,7 +406,7 @@ az storage container list \
 
 For SQL access, acquire a database token and run a simple query from the same runner/network path used by GitHub Actions.
 
-## 14. Troubleshooting checklist
+## 12. Troubleshooting checklist
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
@@ -435,7 +419,7 @@ For SQL access, acquire a database token and run a simple query from the same ru
 | ACR build fails with private ACR | Build agent lacks network access or agent pool config | Use private runner or private ACR task agent pool |
 | GitHub App runner bootstrap fails | Missing App permissions, installation ID, or private key | Verify GitHub App setup and repo variables/secrets |
 
-## 15. Recommended security defaults
+## 13. Recommended security defaults
 
 Use these defaults unless your workload requires otherwise:
 
