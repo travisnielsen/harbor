@@ -162,7 +162,7 @@ jobs:
           echo "AZURE_CONTAINER_REGISTRY=$resolved_acr" >> "$GITHUB_ENV"
 
       - name: Temporarily enable ACR public access
-        uses: azure/cli@v2.2.0
+        uses: azure/cli@v3.0.0
         with:
           inlineScript: |
             set -euo pipefail
@@ -172,7 +172,7 @@ jobs:
               --public-network-enabled true
 
       - name: Build and push private runner image
-        uses: azure/cli@v2.2.0
+        uses: azure/cli@v3.0.0
         with:
           inlineScript: |
             az acr build \
@@ -183,7 +183,7 @@ jobs:
               ./infra/github-runner
 
       - name: Ensure ACR ARM token auth is enabled
-        uses: azure/cli@v2.2.0
+        uses: azure/cli@v3.0.0
         with:
           inlineScript: |
             az acr config authentication-as-arm update \
@@ -191,7 +191,7 @@ jobs:
               --status enabled
 
       - name: Resolve existing runner identity
-        uses: azure/cli@v2.2.0
+        uses: azure/cli@v3.0.0
         with:
           inlineScript: |
             set -euo pipefail
@@ -206,7 +206,7 @@ jobs:
             echo "IDENTITY_ID=$IDENTITY_ID" >> $GITHUB_ENV
 
       - name: Recreate Container Apps runner job
-        uses: azure/cli@v2.2.0
+        uses: azure/cli@v3.0.0
         with:
           inlineScript: |
             set -euo pipefail
@@ -301,7 +301,7 @@ jobs:
 
       - name: Disable ACR public access
         if: always()
-        uses: azure/cli@v2.2.0
+        uses: azure/cli@v3.0.0
         with:
           inlineScript: |
             set -euo pipefail
